@@ -1235,9 +1235,12 @@ ffxReturnCode_t ffxProvider_FSR4::CreateContext(ffxContext* context, ffxCreateCo
         internal_context->maxResolution = maxResolution;
 
         TRY(MustCreateBackend(header, &internal_context->backendInterface, 1, alloc));
-        internal_context->supportsWmma = EnableAMDExtensions(GetDevice(header));
+        // Force INT8/DOT4 mode by disabling WMMA
+        // Original: internal_context->supportsWmma = EnableAMDExtensions(GetDevice(header));
+        internal_context->supportsWmma = false; // Force INT8 path
 #if FSR4_ENABLE_DOT4
-        internal_context->supportsWmma &= std::getenv("MLSR-WMMA") != nullptr;
+        // Keep this check disabled to always use INT8
+        // internal_context->supportsWmma &= std::getenv("MLSR-WMMA") != nullptr;
 #endif
 
         // Create the context.

@@ -4,7 +4,8 @@
 #include "fsr4_permutations.h"
 
 #ifndef FSR4_ENABLE_DOT4
-    #define FSR4_ENABLE_DOT4 0
+    // Force INT8 mode - set to 1 to enable DOT4/INT8 shaders
+    #define FSR4_ENABLE_DOT4 1
 #endif
 #if FSR4_ENABLE_DOT4
 #include <fsr4_model_v07_i8_native.h>

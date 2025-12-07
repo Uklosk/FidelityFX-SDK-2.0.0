@@ -1,0 +1,104 @@
+name: Build FSR4 Upscaler DLL (INT8)
+
+on:
+  push:
+    branches: [ gh-build, main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:  # Allow manual trigger
+
+jobs:
+  build:
+    runs-on: windows-latest
+    
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v4
+      
+    - name: Setup MSBuild
+      uses: microsoft/setup-msbuild@v2
+      
+    - name: Setup NuGet
+      uses: NuGet/setup-nuget@v2
+      
+    - name: Setup vcpkg
+      uses: lukka/run-vcpkg@v11
+      with:
+        vcpkgGitCommitId: 'ef7dbf94b9198bc58f45951adcf1f041fcbc5ea0'
+        
+    - name: Integrate vcpkg
+      run: vcpkg integrate install
+      
+    - name: Restore NuGet packages
+      run: nuget restore Kits/FidelityFX/upscalers/dx12/amd_fidelityfx_upscaler_dx12_2022.sln
+      
+    - name: Build Release x64
+      run: |
+        msbuild Kits/FidelityFX/upscalers/dx12/amd_fidelityfx_upscaler_dx12_2022.sln /p:Configuration=Release /p:Platform=x64 /m
+        
+    - name: Build Debug x64
+      run: |
+        msbuild Kits/FidelityFX/upscalers/dx12/amd_fidelityfx_upscaler_dx12_2022.sln /p:Configuration=Debug /p:Platform=x64 /m
+      continue-on-error: true  # Debug build is optional
+      
+    - name: List build outputs
+      run: |
+        echo "=== Release Build Output ==="
+        dir Kits\FidelityFX\upscalers\dx12\x64\Release\
+        echo "=== Bin folder ==="
+        dir Kits\FidelityFX\bin\ 2>$null || echo "Bin folder not found"
+      shell: cmd
+      
+    - name: Upload Release DLL
+      uses: actions/upload-artifact@v4
+      with:
+        name: fsr4-upscaler-int8-release
+        path: |
+          Kits/FidelityFX/upscalers/dx12/x64/Release/*.dll
+          Kits/FidelityFX/upscalers/dx12/x64/Release/*.lib
+          Kits/FidelityFX/upscalers/dx12/x64/Release/*.pdb
+          Kits/FidelityFX/bin/*.dll
+          Kits/FidelityFX/bin/*.lib
+        if-no-files-found: warn
+        
+    - name: Upload Debug DLL
+      uses: actions/upload-artifact@v4
+      if: success() || failure()
+      with:
+        name: fsr4-upscaler-int8-debug
+        path: |
+          Kits/FidelityFX/upscalers/dx12/x64/Debug/*.dll
+          Kits/FidelityFX/upscalers/dx12/x64/Debug/*.lib
+          Kits/FidelityFX/upscalers/dx12/x64/Debug/*.pdb
+        if-no-files-found: ignore
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push' && github.ref == 'refs/heads/gh-build'
+    
+    steps:
+    - name: Download artifacts
+      uses: actions/download-artifact@v4
+      with:
+        name: fsr4-upscaler-int8-release
+        path: release-files
+        
+    - name: Create Release
+      uses: softprops/action-gh-release@v1
+      with:
+        tag_name: fsr4-int8-${{ github.sha }}
+        name: FSR4 INT8 Upscaler Build
+        body: |
+          Automated build of FSR4 Upscaler DLL with INT8 mode forced.
+          
+          **Changes from default:**
+          - `FSR4_ENABLE_DOT4=1` enabled
+          - `supportsWmma` forced to `false` for INT8 path
+          
+          Built from commit: ${{ github.sha }}
+        files: release-files/**/*
+        draft: false
+        prerelease: true
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
